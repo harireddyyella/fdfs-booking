@@ -22,6 +22,8 @@ jobs:
         with:
           node-version: 22
       - run: npm run check && npm test
+      - name: Import public OpenStreetMap theatre directory
+        run: node scripts/import-theatres.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

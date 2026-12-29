@@ -1,3 +1,5 @@
+import {seed} from './theatres-seed.js';
+import {searchTheatres,theatreCities,mergeTheatres,mapsURL} from './theatres.js';
 import {cities,films,times,showDates,seats,showKey,reservedSeats,quote,createTestBooking} from './catalog.js';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const key='fdfs.test.bookings.v1';let bookings=[];try{const value=JSON.parse(localStorage.getItem(key)||'[]');if(Array.isArray(value))bookings=value.filter(b=>b&&b.test===true&&Array.isArray(b.seats)&&b.show);}catch{}
@@ -10,7 +12,7 @@ let language='All',film,show,selected=new Set(),date;
 const currency=n=>'₹'+n.toLocaleString('en-IN');
 function renderMovies(){const grid=$('#movie-grid');grid.replaceChildren();for(const f of films.filter(v=>language==='All'||v.language===language)){const card=textNode('article','','movie'),poster=textNode('div','','poster '+f.art);poster.append(textNode('span','FICTIONAL FILM','sample'),textNode('span',f.tag,'poster-tag'),textNode('b',f.title));const info=textNode('div','','movie-info');info.append(textNode('h3',f.title),textNode('p',f.language+' · '+f.rating+' · '+f.duration),textNode('p',f.genre),button('Book test seats →',()=>openFilm(f)));card.append(poster,info);grid.append(card)}}
 for(const f of $$('[data-language]'))f.addEventListener('click',()=>{language=f.dataset.language;$$('[data-language]').forEach(b=>b.classList.toggle('selected',b===f));renderMovies()})
-function page(id){$$('.page').forEach(p=>p.hidden=p.id!==id);$$('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===id));if(id==='bookings')renderBookings();window.scrollTo({top:0,behavior:'smooth'})}
+function page(id){$$('.page').forEach(p=>p.hidden=p.id!==id);$$('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===id));if(id==='bookings')renderBookings();if(id==='theatres')renderTheatres();window.scrollTo({top:0,behavior:'smooth'})}
 $$('[data-page]').forEach(b=>b.addEventListener('click',()=>page(b.dataset.page)));$$('[data-go]').forEach(b=>b.addEventListener('click',()=>page(b.dataset.go)));$('#browse').addEventListener('click',()=>$('#listing').scrollIntoView({behavior:'smooth'}));
 function step(id){for(const s of ['show','seat','success'])$('#'+s+'-step').hidden=s!==id}
 function openFilm(f){film=f;date=showDates()[0].key;selected.clear();$('#dialog-title').textContent=f.title;$('#dialog-desc').textContent=f.language+' · '+f.genre;$('#theatre-city').textContent=$('#city').value+' · Sample venue';renderShows();step('show');$('#booking-dialog').showModal()}
@@ -19,3 +21,42 @@ function renderSeats(){const map=$('#seat-map'),blocked=reservedSeats(show,booki
 $('#close-book').addEventListener('click',()=>$('#booking-dialog').close());$('#back-shows').addEventListener('click',()=>step('show'));$('#confirm').addEventListener('click',()=>{try{const b=createTestBooking(show,[...selected],bookings);const next=[b,...bookings];localStorage.setItem(key,JSON.stringify(next));bookings=next;$('#receipt').textContent=b.id+' · '+film.title+' · '+show.date+' '+show.time+' · Seats '+b.seats.join(', ')+' · '+currency(b.ticketTotal)+' illustrative total';step('success')}catch(e){notify(e.message)}});$('#view-booking').addEventListener('click',()=>{$('#booking-dialog').close();page('bookings')});
 function renderBookings(){const list=$('#booking-list');list.replaceChildren();if(!bookings.length){list.append(textNode('div','No test bookings yet. Choose a sample movie and reserve seats to try the flow.','empty'));return}for(const b of bookings){const box=textNode('article','','booking-card');box.append(textNode('span',b.id,'test-id'),textNode('h3',films.find(f=>f.id===b.show.film)?.title||'Test film'),textNode('p',b.show.city+' · '+b.show.date+' · '+b.show.time),textNode('p','Seats '+b.seats.join(', ')+' · '+currency(b.ticketTotal)+' · No payment'),textNode('p','NOT VALID FOR CINEMA ENTRY','warning'));list.append(box)}}
 renderMovies();
+
+let directory=mergeTheatres([],seed),directoryPage=1,osmInfo={states:[],updated:null};
+const dirPageSize=20;
+function cityOptions(){
+  const select=$('#theatre-filter-city'),old=select.value;
+  select.replaceChildren(textNode('option','All cities and towns'));select.firstChild.value='';
+  for(const city of theatreCities(directory,$('#theatre-state').value)){const o=textNode('option',city);o.value=city;select.append(o)}
+  if([...select.options].some(o=>o.value===old))select.value=old;
+}
+function venueDetails(venue){
+  $('#venue-title').textContent=venue.name;
+  $('#venue-location').textContent=[venue.address,venue.city,venue.state].filter(Boolean).join(' · ');
+  $('#venue-map').href=mapsURL(venue);
+  const src=$('#venue-source');src.hidden=!venue.source;if(venue.source)src.href=venue.source;
+  $('#theatre-dialog').showModal();
+}
+function renderTheatres(){
+  const state=$('#theatre-state').value,city=$('#theatre-filter-city').value,query=$('#theatre-search').value;
+  const filtered=searchTheatres(directory,{state,city,query}),pages=Math.max(1,Math.ceil(filtered.length/dirPageSize));directoryPage=Math.min(directoryPage,pages);
+  const start=(directoryPage-1)*dirPageSize,list=$('#theatre-list');list.replaceChildren();
+  $('#theatre-count').textContent=filtered.length+' listed theatres'+(filtered.length!==directory.length?' of '+directory.length:'');
+  $('#theatre-source').textContent=osmInfo.states.length?'Mapped data: '+osmInfo.states.join(' & ')+' · May be incomplete or outdated':'Reference directory · Map data unavailable · Coverage incomplete';
+  for(const t of filtered.slice(start,start+dirPageSize)){
+    const card=textNode('article','','venue-card'),icon=textNode('div','▰','venue-icon'),info=textNode('div','','venue-info'),head=textNode('h3',t.name);
+    const loc=[t.address,t.city&&(t.locationEstimated?'Near '+t.city:t.city),t.state].filter(Boolean).join(' · ');
+    info.append(head,textNode('p',loc),textNode('small',t.kind+' · Booking not connected'));
+    const actions=textNode('div','','venue-actions'),map=textNode('a','Map ↗','outline');map.href=mapsURL(t);map.target='_blank';map.rel='noopener';
+    actions.append(map,button('View theatre',()=>venueDetails(t),'outline view-venue'));card.append(icon,info,actions);list.append(card);
+  }
+  if(!filtered.length)list.append(textNode('div','No listings match your filters. Try another city or search.','empty'));
+  const pager=$('#theatre-pagination');pager.replaceChildren();if(pages>1){const prev=button('← Previous',()=>{directoryPage--;renderTheatres();$('#theatre-list').scrollIntoView({block:'start'})},'outline'),next=button('Next →',()=>{directoryPage++;renderTheatres();$('#theatre-list').scrollIntoView({block:'start'})},'outline');prev.disabled=directoryPage===1;next.disabled=directoryPage===pages;pager.append(prev,textNode('span','Page '+directoryPage+' of '+pages),next)}
+}
+function resetDirectory(){directoryPage=1;renderTheatres()}
+$('#theatre-state').addEventListener('change',()=>{cityOptions();resetDirectory()});
+$('#theatre-filter-city').addEventListener('change',resetDirectory);$('#theatre-search').addEventListener('input',resetDirectory);
+$('#reset-theatres').addEventListener('click',()=>{$('#theatre-state').value='';$('#theatre-search').value='';$('#theatre-filter-city').value='';cityOptions();resetDirectory()});
+$('#close-venue').addEventListener('click',()=>$('#theatre-dialog').close());
+cityOptions();renderTheatres();
+fetch('./theatres-osm.json').then(r=>{if(!r.ok)throw Error('Unavailable');return r.json()}).then(data=>{if(Array.isArray(data.records)&&Array.isArray(data.states)){directory=mergeTheatres(data.records,seed);osmInfo=data;cityOptions();renderTheatres()}}).catch(()=>{});
