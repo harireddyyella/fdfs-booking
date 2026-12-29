@@ -1,4 +1,4 @@
-import {cinemaMovies,filterMovies,personalReview,mergeMovies} from './movies.js';
+import {cinemaMovies,filterMovies,personalReview,mergeMovies} from './movies.js?v=5';
 import {seed} from './theatres-seed.js';
 import {searchTheatres,theatreCities,mergeTheatres,mapsURL} from './theatres.js';
 import {cities,films,times,showDates,seats,showKey,reservedSeats,quote,createTestBooking} from './catalog.js';
@@ -19,9 +19,9 @@ function renderMovies(){
   const grid=$('#movie-grid');grid.replaceChildren();
   for(const f of filterMovies(language,filmCatalog)){
     const card=textNode('article','','movie review-card');
-    const artwork=external('',f.filmPage,'movie-artwork');artwork.setAttribute('aria-label','View published poster and film details for '+f.title);
+    const artwork=button('',()=>openMovieDetails(f),'movie-artwork');artwork.setAttribute('aria-label','View FDFS movie details for '+f.title);
     const img=document.createElement('img');img.src=f.poster;img.alt=f.title+' movie poster';img.loading='lazy';img.referrerPolicy='no-referrer';
-    const fallback=textNode('span',f.title+' · View poster','poster-fallback');fallback.hidden=true;
+    const fallback=textNode('span',f.title+' · View details','poster-fallback');fallback.hidden=true;
     img.addEventListener('error',()=>{img.hidden=true;fallback.hidden=false});artwork.append(img,fallback);
     const info=textNode('div','','movie-info');
     info.append(textNode('h3',f.title),textNode('p',f.language+' · '+f.genre,'movie-meta'));
@@ -29,7 +29,7 @@ function renderMovies(){
     row.append(stars,textNode('strong',f.score===null?'Not rated':f.score.toFixed(2).replace(/0+$/,'').replace(/\.$/,'')+'/5'),textNode('small',f.critic+(f.ratingType==='audience'?' · '+f.voteCount+' votes':'')));
     row.setAttribute('aria-label',(f.critic||'Film')+' rating '+(f.score===null?'not available':f.score+' out of 5 stars'));
     const review=textNode('p',f.review||'No review available.','review-copy');if(f.ratingType==='audience')review.textContent=f.review?'Synopsis: '+f.review:'Synopsis unavailable.';
-    info.append(row,review);if(f.source)info.append(external(f.ratingType==='audience'?'Film details ↗':'Read full review ↗',f.source,'review-link'));
+    info.append(row,review);info.append(button('View booking details →',()=>openMovieDetails(f),'fdfs-book-button'));
     const saved=personal[f.id];let chosen=Number.isInteger(saved?.rating)&&saved.rating>=1&&saved.rating<=5?saved.rating:0;
     const personalBox=textNode('div','','personal-rating');
     const heading=textNode('span','Your rating');const ratingMsg=textNode('small',chosen?chosen+'/5 · Saved on this device':'Not rated');
@@ -100,3 +100,15 @@ Promise.all([fetch('./movies-manual.json').then(r=>r.ok?r.json():null).catch(()=
   else $('#movie-date').textContent='Curated movie listings · Updated by FDFS';
   renderMovies();
 });
+
+function openMovieDetails(f){
+  $('#movie-dialog-title').textContent=f.title;
+  $('#movie-dialog-meta').textContent=[f.language,f.genre,f.date].filter(Boolean).join(' · ');
+  $('#movie-dialog-review').textContent=f.review||'No review available yet.';
+  $('#movie-dialog-rating').textContent=f.score===null?'Not rated':(f.critic||'Rating')+' · '+f.score+'/5';
+  $('#movie-dialog-poster').src=f.poster;$('#movie-dialog-poster').alt=f.title+' movie poster';
+  const source=$('#movie-dialog-source');source.textContent=f.critic?'Rating source: '+f.critic:'';
+  $('#movie-details-dialog').showModal();
+}
+$('#close-movie-details').addEventListener('click',()=>$('#movie-details-dialog').close());
+$('#movie-theatres').addEventListener('click',()=>{$('#movie-details-dialog').close();page('theatres')});
