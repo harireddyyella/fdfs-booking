@@ -1,3 +1,4 @@
+import {filterMovies,personalReview} from './movies.js';
 import {seed} from './theatres-seed.js';
 import {searchTheatres,theatreCities,mergeTheatres,mapsURL} from './theatres.js';
 import {cities,films,times,showDates,seats,showKey,reservedSeats,quote,createTestBooking} from './catalog.js';
@@ -10,10 +11,40 @@ for(const group of cities){const g=document.createElement('optgroup');g.label=gr
 $('#city').value='Kurnool';
 let language='All',film,show,selected=new Set(),date;
 const currency=n=>'₹'+n.toLocaleString('en-IN');
-function renderMovies(){const grid=$('#movie-grid');grid.replaceChildren();for(const f of films.filter(v=>language==='All'||v.language===language)){const card=textNode('article','','movie'),poster=textNode('div','','poster '+f.art);poster.append(textNode('span','FICTIONAL FILM','sample'),textNode('span',f.tag,'poster-tag'),textNode('b',f.title));const info=textNode('div','','movie-info');info.append(textNode('h3',f.title),textNode('p',f.language+' · '+f.rating+' · '+f.duration),textNode('p',f.genre),button('Book test seats →',()=>openFilm(f)));card.append(poster,info);grid.append(card)}}
+const ratingsKey='fdfs.personal.movie-reviews.v1';let personal={};
+try{const data=JSON.parse(localStorage.getItem(ratingsKey)||'{}');if(data&&typeof data==='object'&&!Array.isArray(data))personal=data}catch{}
+function external(text,href,cls){const a=textNode('a',text,cls);a.href=href;a.target='_blank';a.rel='noopener noreferrer';return a;}
+function renderMovies(){
+  const grid=$('#movie-grid');grid.replaceChildren();
+  for(const f of filterMovies(language)){
+    const card=textNode('article','','movie review-card');
+    const artwork=external('',f.filmPage,'movie-artwork');artwork.setAttribute('aria-label','View published poster and film details for '+f.title);
+    const img=document.createElement('img');img.src=f.poster;img.alt=f.title+' movie poster';img.loading='lazy';img.referrerPolicy='no-referrer';
+    const fallback=textNode('span',f.title+' · View poster','poster-fallback');fallback.hidden=true;
+    img.addEventListener('error',()=>{img.hidden=true;fallback.hidden=false});artwork.append(img,fallback);
+    const info=textNode('div','','movie-info');
+    info.append(textNode('h3',f.title),textNode('p',f.language+' · '+f.genre,'movie-meta'));
+    const row=textNode('div','','critic-row'),stars=textNode('span','★★★★★','critic-stars');stars.setAttribute('aria-hidden','true');stars.style.setProperty('--fill',(f.score/5*100)+'%');
+    row.append(stars,textNode('strong',f.score.toFixed(2).replace(/0+$/,'').replace(/\.$/,'')+'/5'),textNode('small',f.critic));
+    row.setAttribute('aria-label',f.critic+' critic rating '+f.score+' out of 5 stars');
+    const review=textNode('p',f.review,'review-copy'),full=external('Read full review ↗',f.source,'review-link');
+    info.append(row,review,full);
+    const saved=personal[f.id];let chosen=Number.isInteger(saved?.rating)&&saved.rating>=1&&saved.rating<=5?saved.rating:0;
+    const personalBox=textNode('div','','personal-rating');
+    const heading=textNode('span','Your rating');const ratingMsg=textNode('small',chosen?chosen+'/5 · Saved on this device':'Not rated');
+    const starRow=textNode('div','','rating-buttons');starRow.setAttribute('role','group');starRow.setAttribute('aria-label','Rate '+f.title+' out of five');
+    const details=document.createElement('details'),summary=textNode('summary','Write your review');const textarea=document.createElement('textarea');textarea.maxLength=500;textarea.rows=3;textarea.placeholder='Share your thoughts…';textarea.setAttribute('aria-label','Your review of '+f.title);textarea.value=typeof saved?.review==='string'?saved.review:'';
+    function draw(){[...starRow.children].forEach((b,i)=>{b.classList.toggle('filled',i<chosen);b.setAttribute('aria-pressed',String(i+1===chosen))});ratingMsg.textContent=chosen?chosen+'/5 · Saved on this device':'Not rated'}
+    function save(value=textarea.value){try{const item=personalReview(chosen,value);const next={...personal,[f.id]:item};localStorage.setItem(ratingsKey,JSON.stringify(next));personal=next;draw();return true}catch(e){notify(e.message);return false}}
+    for(let i=1;i<=5;i++){const b=button('★',()=>{const prev=chosen;chosen=i;if(!save(personal[f.id]?.review??''))chosen=prev;draw()},'rating-star');b.setAttribute('aria-label',i+' '+(i===1?'star':'stars')+' for '+f.title);starRow.append(b)}
+    details.append(summary,textarea,button('Save review',()=>{if(save()){notify('Review saved on this device.');details.open=false}},'outline review-save'));
+    const label=textNode('div','','personal-label');label.append(heading,ratingMsg);personalBox.append(label,starRow,details);info.append(personalBox);card.append(artwork,info);grid.append(card);draw();
+  }
+}
 for(const f of $$('[data-language]'))f.addEventListener('click',()=>{language=f.dataset.language;$$('[data-language]').forEach(b=>b.classList.toggle('selected',b===f));renderMovies()})
 function page(id){$$('.page').forEach(p=>p.hidden=p.id!==id);$$('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===id));if(id==='bookings')renderBookings();if(id==='theatres')renderTheatres();window.scrollTo({top:0,behavior:'smooth'})}
 $$('[data-page]').forEach(b=>b.addEventListener('click',()=>page(b.dataset.page)));$$('[data-go]').forEach(b=>b.addEventListener('click',()=>page(b.dataset.go)));$('#browse').addEventListener('click',()=>$('#listing').scrollIntoView({behavior:'smooth'}));
+$('#try-test').addEventListener('click',()=>openFilm(films[0]));
 function step(id){for(const s of ['show','seat','success'])$('#'+s+'-step').hidden=s!==id}
 function openFilm(f){film=f;date=showDates()[0].key;selected.clear();$('#dialog-title').textContent=f.title;$('#dialog-desc').textContent=f.language+' · '+f.genre;$('#theatre-city').textContent=$('#city').value+' · Sample venue';renderShows();step('show');$('#booking-dialog').showModal()}
 function renderShows(){const d=$('#dates');d.replaceChildren();for(const x of showDates()){const b=button('',()=>{date=x.key;renderShows()});b.classList.toggle('selected',date===x.key);b.append(textNode('small',x.day),textNode('strong',String(x.date)),textNode('small',x.month));d.append(b)}$('#times').replaceChildren(...times.map(t=>button(t,()=>{show={city:$('#city').value,film:film.id,date,time:t};selected.clear();$('#show-info').textContent=show.city+' · '+show.date+' · '+show.time;renderSeats();step('seat')})))}
