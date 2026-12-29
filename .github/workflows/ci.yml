@@ -13,4 +13,4 @@ jobs:
       - run: |
           docker run -d --name fdfs -p 3000:3000 fdfs
           trap 'docker rm -f fdfs' EXIT
-          curl --retry 5 --retry-connrefused --retry-delay 1 -fsS http://localhost:3000/health
+          curl --retry 10 --retry-all-errors --retry-delay 1 -fsS http://localhost:3000/health
