@@ -6,7 +6,11 @@ export const cinemaMovies=[
   {id:'king-2026',title:'King',language:'Hindi',genre:'Action · Thriller',date:'24 Dec 2026',score:3,critic:'The Times of India',review:'The stars and energetic action make for a strong start, but a prolonged second half weakens the overall momentum.',source:'https://timesofindia.indiatimes.com/entertainment/hindi/movie-reviews/king/movie-review/137007761.cms',poster:'https://assets-in.bmscdn.com/iedb/movies/images/mobile/thumbnail/xlarge/king-et00526716-1797933445.jpg',filmPage:'https://in.bookmyshow.com/movies/hyderabad/king/ET00526716'},
   {id:'moonwalk-2026',title:'Moonwalk',language:'Tamil',genre:'Comedy · Musical',date:'24 Dec 2026',score:2,critic:'The Times of India',review:'Prabhu Deva’s dance sequences provide lively highlights, while the comedy and dialogue are less consistent.',source:'https://timesofindia.indiatimes.com/entertainment/tamil/movie-reviews/moonwalk/movie-review/137011816.cms',poster:'https://assets-in.bmscdn.com/iedb/movies/images/mobile/thumbnail/xlarge/moonwalk-2026-et00482656-1768929181.jpg',filmPage:'https://in.bookmyshow.com/movies/hyderabad/moonwalk/ET00482656'}
 ];
-export const filterMovies=(language='All')=>cinemaMovies.filter(f=>language==='All'||f.language===language);
+export const filterMovies=(language='All',items=cinemaMovies)=>items.filter(f=>language==='All'||f.language===language);
+export function mergeMovies(manual,feed){
+ const valid=f=>f&&typeof f.id==='string'&&typeof f.title==='string'&&typeof f.language==='string'&&/^https:\/\//.test(f.poster||'')&&/^https:\/\//.test(f.filmPage||'')&&(f.score===null||(Number.isFinite(f.score)&&f.score>=0&&f.score<=5));
+ const seen=new Set();return [...manual,...feed].filter(valid).filter(f=>{const key=f.title.toLowerCase().trim()+'|'+f.language;if(seen.has(key))return false;seen.add(key);return true});
+}
 export function personalReview(rating,text=''){
   if(!Number.isInteger(rating)||rating<1||rating>5)throw Error('Choose a rating from 1 to 5 stars.');
   return {rating,review:String(text).trim().slice(0,500)};

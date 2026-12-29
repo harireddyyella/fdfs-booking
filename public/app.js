@@ -1,4 +1,4 @@
-import {filterMovies,personalReview} from './movies.js';
+import {cinemaMovies,filterMovies,personalReview,mergeMovies} from './movies.js';
 import {seed} from './theatres-seed.js';
 import {searchTheatres,theatreCities,mergeTheatres,mapsURL} from './theatres.js';
 import {cities,films,times,showDates,seats,showKey,reservedSeats,quote,createTestBooking} from './catalog.js';
@@ -14,9 +14,10 @@ const currency=n=>'₹'+n.toLocaleString('en-IN');
 const ratingsKey='fdfs.personal.movie-reviews.v1';let personal={};
 try{const data=JSON.parse(localStorage.getItem(ratingsKey)||'{}');if(data&&typeof data==='object'&&!Array.isArray(data))personal=data}catch{}
 function external(text,href,cls){const a=textNode('a',text,cls);a.href=href;a.target='_blank';a.rel='noopener noreferrer';return a;}
+let filmCatalog=cinemaMovies;
 function renderMovies(){
   const grid=$('#movie-grid');grid.replaceChildren();
-  for(const f of filterMovies(language)){
+  for(const f of filterMovies(language,filmCatalog)){
     const card=textNode('article','','movie review-card');
     const artwork=external('',f.filmPage,'movie-artwork');artwork.setAttribute('aria-label','View published poster and film details for '+f.title);
     const img=document.createElement('img');img.src=f.poster;img.alt=f.title+' movie poster';img.loading='lazy';img.referrerPolicy='no-referrer';
@@ -24,11 +25,11 @@ function renderMovies(){
     img.addEventListener('error',()=>{img.hidden=true;fallback.hidden=false});artwork.append(img,fallback);
     const info=textNode('div','','movie-info');
     info.append(textNode('h3',f.title),textNode('p',f.language+' · '+f.genre,'movie-meta'));
-    const row=textNode('div','','critic-row'),stars=textNode('span','★★★★★','critic-stars');stars.setAttribute('aria-hidden','true');stars.style.setProperty('--fill',(f.score/5*100)+'%');
-    row.append(stars,textNode('strong',f.score.toFixed(2).replace(/0+$/,'').replace(/\.$/,'')+'/5'),textNode('small',f.critic));
-    row.setAttribute('aria-label',f.critic+' critic rating '+f.score+' out of 5 stars');
-    const review=textNode('p',f.review,'review-copy'),full=external('Read full review ↗',f.source,'review-link');
-    info.append(row,review,full);
+    const row=textNode('div','','critic-row'),stars=textNode('span','★★★★★','critic-stars');stars.setAttribute('aria-hidden','true');stars.style.setProperty('--fill',((f.score??0)/5*100)+'%');
+    row.append(stars,textNode('strong',f.score===null?'Not rated':f.score.toFixed(2).replace(/0+$/,'').replace(/\.$/,'')+'/5'),textNode('small',f.critic+(f.ratingType==='audience'?' · '+f.voteCount+' votes':'')));
+    row.setAttribute('aria-label',(f.critic||'Film')+' rating '+(f.score===null?'not available':f.score+' out of 5 stars'));
+    const review=textNode('p',f.review||'No review available.','review-copy');if(f.ratingType==='audience')review.textContent=f.review?'Synopsis: '+f.review:'Synopsis unavailable.';
+    info.append(row,review);if(f.source)info.append(external(f.ratingType==='audience'?'Film details ↗':'Read full review ↗',f.source,'review-link'));
     const saved=personal[f.id];let chosen=Number.isInteger(saved?.rating)&&saved.rating>=1&&saved.rating<=5?saved.rating:0;
     const personalBox=textNode('div','','personal-rating');
     const heading=textNode('span','Your rating');const ratingMsg=textNode('small',chosen?chosen+'/5 · Saved on this device':'Not rated');
@@ -91,3 +92,11 @@ $('#reset-theatres').addEventListener('click',()=>{$('#theatre-state').value='';
 $('#close-venue').addEventListener('click',()=>$('#theatre-dialog').close());
 cityOptions();renderTheatres();
 fetch('./theatres-osm.json').then(r=>{if(!r.ok)throw Error('Unavailable');return r.json()}).then(data=>{if(Array.isArray(data.records)&&Array.isArray(data.states)){directory=mergeTheatres(data.records,seed);osmInfo=data;cityOptions();renderTheatres()}}).catch(()=>{});
+
+Promise.all([fetch('./movies-manual.json').then(r=>r.ok?r.json():null).catch(()=>null),fetch('./movies-feed.json').then(r=>r.ok?r.json():null).catch(()=>null)]).then(([manual,feed])=>{
+  filmCatalog=mergeMovies(Array.isArray(manual)?manual:cinemaMovies,Array.isArray(feed?.items)?feed.items:[]);
+  const filters=$('#movie-filters');for(const l of new Set(filmCatalog.map(f=>f.language))){if([...filters.querySelectorAll('button')].some(b=>b.dataset.language===l))continue;const b=button(l,()=>{language=l;$$('[data-language]').forEach(x=>x.classList.toggle('selected',x===b));renderMovies()},'filter');b.dataset.language=l;filters.append(b)}
+  if(feed?.updated&&feed.provider==='TMDB'&&feed.logo){$('#movie-date').textContent='Movie feed updated '+new Date(feed.updated).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'});$('#tmdb-credit').hidden=false;$('#tmdb-logo').src=feed.logo}
+  else $('#movie-date').textContent='Curated movie listings · Updated by FDFS';
+  renderMovies();
+});

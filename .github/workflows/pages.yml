@@ -1,27 +1,107 @@
-name: Publish website
+name: Publish website and movie updates
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: '35 1 * * *'
   workflow_dispatch:
+    inputs:
+      title:
+        description: 'Movie title (blank = just refresh)'
+        required: false
+        type: string
+      language:
+        description: 'Film language'
+        type: choice
+        default: Telugu
+        options: [Telugu, Hindi, Tamil, Kannada, Malayalam, English]
+      genre:
+        description: 'Genre'
+        type: string
+      release_date:
+        description: 'Release date'
+        type: string
+      poster:
+        description: 'Authorised HTTPS poster image URL'
+        type: string
+      film_link:
+        description: 'Official HTTPS movie information link'
+        type: string
+      score:
+        description: 'Rating out of 5 (optional)'
+        type: string
+      critic:
+        description: 'Review author or publisher'
+        type: string
+      review:
+        description: 'Original or paraphrased short review'
+        type: string
+      review_source:
+        description: 'HTTPS source for review or rating'
+        type: string
 permissions:
   contents: read
   pages: write
   id-token: write
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
+  publish-movie:
+    if: github.event_name == 'workflow_dispatch' && inputs.title != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Update movie catalogue
+        env:
+          MOVIE_TITLE: ${{ inputs.title }}
+          MOVIE_LANGUAGE: ${{ inputs.language }}
+          MOVIE_GENRE: ${{ inputs.genre }}
+          MOVIE_DATE: ${{ inputs.release_date }}
+          MOVIE_POSTER: ${{ inputs.poster }}
+          MOVIE_LINK: ${{ inputs.film_link }}
+          MOVIE_SCORE: ${{ inputs.score }}
+          MOVIE_CRITIC: ${{ inputs.critic }}
+          MOVIE_REVIEW: ${{ inputs.review }}
+          MOVIE_REVIEW_SOURCE: ${{ inputs.review_source }}
+        run: |
+          node scripts/publish-movie.mjs
+          npm run check && npm test
+          git config user.name "fdfs-catalog[bot]"
+          git config user.email "fdfs-catalog[bot]@users.noreply.github.com"
+          git add public/movies-manual.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Publish authorised movie catalogue update"
+            git push origin main
+          fi
   publish:
+    needs: publish-movie
+    if: always() && (needs.publish-movie.result == 'success' || needs.publish-movie.result == 'skipped')
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm run check && npm test
+      - name: Refresh authorised movie feed (if configured)
+        env:
+          TMDB_ENABLED: ${{ vars.TMDB_ENABLED }}
+          TMDB_LOGO_URL: ${{ vars.TMDB_LOGO_URL }}
+          TMDB_READ_TOKEN: ${{ secrets.TMDB_READ_TOKEN }}
+        run: node scripts/refresh-movies.mjs
       - name: Import public OpenStreetMap theatre directory
         run: node scripts/import-theatres.mjs
       - uses: actions/configure-pages@v5
